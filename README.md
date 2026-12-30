@@ -45,7 +45,7 @@ It is a Go module and one daemon, `easyims-mmtel`. EasyIMS nodes build the daemo
   - send it to voicemail;
   - let call waiting apply.
 - `POST /v1/register`: registration state, for the not-registered and not-reachable conditions.
-- `GET /v1/status`: the tag, commit and schema the daemon runs, the database, documents, Ut bindings and counters. `GET /healthz`, `GET /metrics` (Prometheus).
+- `GET /v1/status`: the version, commit and schema the daemon runs (since v0.1.1), the database, documents, Ut bindings and counters. `GET /healthz`, `GET /metrics` (Prometheus).
 - Voicemail:
   - `POST /v1/vm/hook` and `POST /v1/vm/rt/{op}`: the voicemail Asterisk's hooks and realtime lookups;
   - `GET /v1/vm/subscriptions`;
@@ -72,8 +72,8 @@ It is a Go module and one daemon, `easyims-mmtel`. EasyIMS nodes build the daemo
 make build            # bin/easyims-mmtel, CGO off, with the tag and commit
 make check            # vet and race tests
 make fuzz             # the fuzz targets, 30 s each
-bin/easyims-mmtel -version
-# easyims-mmtel v0.1.0 4c1f…(40 hex) schema 1
+bin/easyims-mmtel -version        # or -v
+# easyims-mmtel v0.1.1 <40-hex commit> schema 1
 ```
 
 The version and commit are set with `-ldflags "-X main.version=<tag> -X main.commit=<commit>"`. Go 1.27 or later; the module needs no cgo.
@@ -90,10 +90,12 @@ EasyIMS requires a version of this module in its `go.mod`. It renders `mmtel.yam
 
 ## How EasyIMS uses it
 
-- An IMS node fetches this repository at the pinned tag and commit.
-- It refuses the build when the tag does not point at that commit.
-- It builds the daemon locally and installs it as `/usr/bin/easyims-mmtel`, keeping the previous build for rollback.
-- The `easyims-mmtel` service reads `/etc/easyims-mmtel/mmtel.yaml`, which EasyIMS writes.
-- EasyManager can upgrade or roll back this component alone, on both IMS nodes, the standby first.
+- EasyIMS links this module (its `go.mod`) for the packages it shares, and pins the daemon in `packaging/mmtel/source.env`. Both name the same tag, and a test keeps them equal.
+- `install-mmtel.sh` on an IMS node runs as root. It installs the pinned Go toolchain (SHA-256 checked), fetches the tag, and refuses it unless the tag points at the pinned commit. It builds with CGO off into `/usr/lib/easyims/mmtel/<commit12>/` and keeps `current` and `previous` links. `/usr/bin/easyims-mmtel` is a link to the current build.
+- It never goes below a newer patch of the same schema, and it switches back when the restart fails.
+- It needs access to github.com, go.dev and proxy.golang.org. Without it, a pin install uses the build bundled in the EasyIMS release. A release install or upgrade (`install.sh --offline`) always uses the bundled build.
+- The `easyims-mmtel` service reads `/etc/easyims-mmtel/mmtel.yaml`, which EasyIMS writes. In an HA pair it runs on the active node only; a standby has the build installed and the service stopped.
+- Each node can upgrade or roll back this component alone with `POST /api/v1/system/mmtel/upgrade` and `/rollback`, as detached root jobs.
+- EasyManager does the same for the pair (`POST /api/v1/ims/mmtel/upgrade`, **MMTel Server** in the IMS section of its console): it checks both nodes and the tag, upgrades the standby, then the active node in place with no Make Active (about 1 s of MMTel restart there), then checks again. It offers only tags whose schema matches what the IMS nodes render. A standby failure leaves the active node untouched.
 
 See the [EasyIMS documentation](https://github.com/Easy5GCore/EasyIMS) for the services pages, the settings and the TAS.
