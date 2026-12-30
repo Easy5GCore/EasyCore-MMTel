@@ -45,7 +45,7 @@ It is a Go module and one daemon, `easyims-mmtel`. EasyIMS nodes build the daemo
   - send it to voicemail;
   - let call waiting apply.
 - `POST /v1/register`: registration state, for the not-registered and not-reachable conditions.
-- `GET /v1/status`, `GET /healthz`, `GET /metrics` (Prometheus).
+- `GET /v1/status`: the tag, commit and schema the daemon runs, the database, documents, Ut bindings and counters. `GET /healthz`, `GET /metrics` (Prometheus).
 - Voicemail:
   - `POST /v1/vm/hook` and `POST /v1/vm/rt/{op}`: the voicemail Asterisk's hooks and realtime lookups;
   - `GET /v1/vm/subscriptions`;

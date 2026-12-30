@@ -635,8 +635,20 @@ func (s *Server) Control() http.Handler {
 	return mux
 }
 
+// Version and Commit are the build's tag and commit; the command sets them
+// from its ldflags before Run.
+var (
+	Version = "dev"
+	Commit  = "unknown"
+)
+
 // MMTelStatus is the daemon's summary for EasyIMS's health page.
 type MMTelStatus struct {
+	// Version, Commit and Schema are what this daemon runs: its tag, its
+	// commit and the mmtel.yaml and store schema it reads.
+	Version   string         `json:"version"`
+	Commit    string         `json:"commit"`
+	Schema    int            `json:"schema"`
 	Database  string         `json:"database"` // "ok" or the error
 	Documents int            `json:"documents"`
 	Bindings  int            `json:"ut_bindings"`
@@ -669,7 +681,7 @@ type ConferenceStatus struct {
 
 // Status reports the counters EasyIMS shows next to the units.
 func (s *Server) Status(ctx context.Context) MMTelStatus {
-	st := MMTelStatus{Database: "ok", Active: map[string]int{}}
+	st := MMTelStatus{Version: Version, Commit: Commit, Schema: Schema, Database: "ok", Active: map[string]int{}}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if err := s.be.Ping(cctx); err != nil {

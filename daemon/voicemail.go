@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Easy5GCore/EasyCore-MMTel/smsmwi"
 	"github.com/Easy5GCore/EasyCore-MMTel/store"
 	"github.com/Easy5GCore/EasyCore-MMTel/vm"
-	"github.com/Easy5GCore/EasyCore-MMTel/smsmwi"
 )
 
 // TokenHeader carries the voicemail hook token.

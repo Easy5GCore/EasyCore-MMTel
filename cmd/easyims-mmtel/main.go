@@ -41,6 +41,7 @@ func main() {
 		fmt.Println(versionLine())
 		return
 	}
+	daemon.Version, daemon.Commit = version, commit
 	cfg, err := daemon.Load(*cfgPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "easyims-mmtel:", err)

@@ -466,6 +466,10 @@ func TestMetricsAndHealth(t *testing.T) {
 	if st.Database != "ok" || st.Documents != 1 || st.UtReqs != 1 || st.UtDenied != 1 {
 		t.Fatalf("status: %+v", st)
 	}
+	// the build it runs and the schema it reads
+	if st.Version != Version || st.Commit != Commit || st.Schema != Schema || st.Schema < 1 {
+		t.Fatalf("status build: %+v", st)
+	}
 }
 
 func TestConfigValidate(t *testing.T) {
