@@ -18,12 +18,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/conf"
-	"github.com/paulmataruso/easyims/internal/mmtel/engine"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
-	"github.com/paulmataruso/easyims/internal/mmtel/vm"
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
+	"github.com/Easy5GCore/EasyCore-MMTel/conf"
+	"github.com/Easy5GCore/EasyCore-MMTel/engine"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/vm"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 )
 
 // Backend is the document store (store.Store in production).

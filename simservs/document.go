@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 )
 
 // Provision says which services a subscriber's document carries and their

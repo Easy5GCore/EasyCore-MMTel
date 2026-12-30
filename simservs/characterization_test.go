@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 )
 
 // Characterization tests: they pin what the simservs model and checks do

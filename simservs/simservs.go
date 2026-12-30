@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 )
 
 // Namespaces and names of the application usage.

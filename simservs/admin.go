@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/xcap"
+	"github.com/Easy5GCore/EasyCore-MMTel/xcap"
 )
 
 // Reprovision gives doc exactly the services in names, an operator change

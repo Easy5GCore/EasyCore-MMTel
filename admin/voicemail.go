@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // VoicemailStore is what voicemail (ADR-0033) needs from the mmtel

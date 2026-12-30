@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 type memStore struct {

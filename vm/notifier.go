@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // Notifier is the message-waiting notifier (TS 24.606, RFC 3842, RFC

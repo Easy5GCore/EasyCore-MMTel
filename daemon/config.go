@@ -20,9 +20,16 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/engine"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/engine"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 )
+
+// Schema is the version of mmtel.yaml and of the store's tables this code
+// reads. Tags v0.<Schema>.x all read it: a change to either bumps the minor
+// version, a patch tag never does. EasyIMS renders the schema of the
+// module version in its go.mod, and EasyManager offers only the tags of
+// that schema.
+const Schema = 1
 
 // DefaultPath is where the deployment writes the configuration.
 const DefaultPath = "/etc/easyims-mmtel/mmtel.yaml"

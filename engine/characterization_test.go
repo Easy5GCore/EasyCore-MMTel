@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 )
 
 // Characterization tests: they pin how the engine treats rule conditions

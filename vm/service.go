@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // Config is the voicemail side's configuration.

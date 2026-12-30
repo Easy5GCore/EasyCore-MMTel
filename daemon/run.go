@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // HSSDirectory finds subscribers in pyHSS's REST API.

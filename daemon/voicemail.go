@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
-	"github.com/paulmataruso/easyims/internal/mmtel/vm"
-	"github.com/paulmataruso/easyims/internal/sms"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/vm"
+	"github.com/Easy5GCore/EasyCore-MMTel/smsmwi"
 )
 
 // TokenHeader carries the voicemail hook token.
@@ -42,18 +42,24 @@ func (s *Server) Voicemail(be vm.Backend) (*vm.Service, error) {
 	}
 	var send vm.SMSSender
 	if v.MWI.SMS {
-		c := sms.NewClient(v.MWI.SMSCAPIPort)
-		send = func(ctx context.Context, to string, count int) error {
-			_, err := c.SendMWIEnsured(ctx, v.MWI.SMPP, SMPPName, v.MWI.SMPPSystemID, v.MWI.SMPPPassword,
-				sms.MWI{From: v.Pilot, To: to, Count: count})
-			return err
-		}
+		send = s.smsSender()
 	}
 	svc := vm.NewService(vm.Config{Context: v.Context, Pilot: v.Pilot, SIP: v.MWI.SIP, SMS: v.MWI.SMS,
 		SMSOnlyUnsubscribed: v.MWI.SMSOnlyUnsubscribed, PINMin: v.PINMin, PINMax: v.PINMax, LockAfter: v.LockAfter,
 		LockFor: time.Duration(v.LockMinutes) * time.Minute}, be, n, send, s.log, s.m.inc)
 	s.vm, s.vmb = svc, be
 	return svc, nil
+}
+
+// smsSender is the voicemail indication by SMS: an SMPP submit to the
+// node's SMSC (vm.SMSSender is the seam a test or another sender uses).
+func (s *Server) smsSender() vm.SMSSender {
+	v := s.cfg.Voicemail
+	c := smsmwi.New(v.MWI.SMPP, v.MWI.SMSCAPIPort, SMPPName, v.MWI.SMPPSystemID, v.MWI.SMPPPassword)
+	return func(ctx context.Context, to string, count int) error {
+		_, err := c.Send(ctx, smsmwi.MWI{From: v.Pilot, To: to, Count: count})
+		return err
+	}
 }
 
 // resolveSubscriber finds the IMSI and MSISDN of an identity: the services

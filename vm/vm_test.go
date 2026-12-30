@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // memBackend is an in-memory Backend.

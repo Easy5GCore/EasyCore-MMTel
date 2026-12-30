@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/store"
+	"github.com/Easy5GCore/EasyCore-MMTel/store"
 )
 
 // nonceLife is how long a Digest nonce is accepted.

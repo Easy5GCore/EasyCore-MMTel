@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: CGO_ENABLED=0 go build -trimpath ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+      - name: Govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Fuzz (short)
+        run: |
+          for t in simservs:FuzzCheck simservs:FuzzParseDateTime xcap:FuzzParseRef xcap:FuzzParseSelector xcap:FuzzParse; do
+            go test ./"${t%%:*}" -run '^$' -fuzz "^${t##*:}\$" -fuzztime 20s || exit 1
+          done
+      - name: The binary reports its version and schema
+        run: |
+          go build -trimpath -ldflags "-X main.version=ci -X main.commit=$GITHUB_SHA" -o "$RUNNER_TEMP/easyims-mmtel" ./cmd/easyims-mmtel
+          "$RUNNER_TEMP/easyims-mmtel" -version | grep -E '^easyims-mmtel ci [0-9a-f]{40} schema [0-9]+$'
+      - name: No build output committed
+        run: |
+          bad=$(git ls-files -z | xargs -0 -r file --mime-type | awk -F': ' '$2 ~ /x-(executable|pie-executable|sharedlib|object|mach-binary|dosexec)/ {print $1}')
+          if [ -n "$bad" ]; then echo "built binaries are committed (build them, do not commit them):"; echo "$bad"; exit 1; fi

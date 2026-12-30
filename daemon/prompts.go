@@ -3,8 +3,8 @@ package daemon
 import (
 	"strings"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/engine"
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/engine"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 )
 
 // prompt is what the conference focus says to a change code's caller:

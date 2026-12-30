@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/engine"
+	"github.com/Easy5GCore/EasyCore-MMTel/engine"
 )
 
 // Phase 1 of the Ut refactor: protocol polish, the phone quirks as named

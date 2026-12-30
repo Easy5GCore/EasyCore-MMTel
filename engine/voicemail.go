@@ -3,7 +3,7 @@ package engine
 import (
 	"strings"
 
-	"github.com/paulmataruso/easyims/internal/mmtel/simservs"
+	"github.com/Easy5GCore/EasyCore-MMTel/simservs"
 )
 
 // Voicemail (ADR-0033): unanswered calls to a subscriber whose mailbox is
