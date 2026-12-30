@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 )
 
 // Element is an XML element. Space is the namespace URI; Prefix is the
@@ -100,10 +101,19 @@ func Parse(data []byte, ctx map[string]string) (*Element, error) {
 			}
 			scope := copyScope(scopes[len(scopes)-1])
 			e := &Element{Local: t.Name.Local, Prefix: t.Name.Space}
+			if err := checkQName(t.Name); err != nil {
+				return nil, err
+			}
 			var attrs []xml.Attr
 			for _, a := range t.Attr {
+				if err := checkQName(a.Name); err != nil {
+					return nil, err
+				}
 				switch {
 				case a.Name.Space == "xmlns":
+					if err := checkDecl(a.Name.Local, a.Value); err != nil {
+						return nil, err
+					}
 					e.Decls = append(e.Decls, Decl{a.Name.Local, a.Value})
 					scope[a.Name.Local] = a.Value
 				case a.Name.Space == "" && a.Name.Local == "xmlns":
@@ -149,6 +159,10 @@ func Parse(data []byte, ctx map[string]string) (*Element, error) {
 			if len(stack) == 0 {
 				return nil, fmt.Errorf("%w: unbalanced end tag", ErrNotXML)
 			}
+			// RawToken does not match end tags to start tags: do it here.
+			if top := stack[len(stack)-1]; t.Name.Space != top.Prefix || t.Name.Local != top.Local {
+				return nil, fmt.Errorf("%w: <%s> is closed by </%s>", ErrNotXML, qname(top.Prefix, top.Local), qname(t.Name.Space, t.Name.Local))
+			}
 			stack = stack[:len(stack)-1]
 			scopes = scopes[:len(scopes)-1]
 		case xml.CharData:
@@ -157,6 +171,9 @@ func Parse(data []byte, ctx map[string]string) (*Element, error) {
 					return nil, fmt.Errorf("%w: text outside the element", ErrNotXML)
 				}
 				continue
+			}
+			if len(t) == 0 {
+				continue // an empty CDATA section: no text, so <a/> stays <a/>
 			}
 			p := stack[len(stack)-1]
 			p.Children = append(p.Children, CharData(t))
@@ -378,9 +395,10 @@ func write(b *bytes.Buffer, e *Element, scope map[string]string, top bool) {
 		}
 		decls = append(decls, Decl{prefix, uri})
 	}
-	if top {
-		// A fragment carries the declarations it inherited.
-		inherited := e.Scope()
+	if top && e.Parent != nil {
+		// A fragment carries the declarations it inherited (its own come
+		// next, in document order, so a second round writes the same).
+		inherited := e.Parent.Scope()
 		for _, p := range sortedKeys(inherited) {
 			if usesPrefix(e, p, inherited[p]) {
 				declare(p, inherited[p])
@@ -489,6 +507,50 @@ func prefixFor(scope map[string]string, uri string) (string, bool) {
 }
 
 // usesPrefix reports whether e or a descendant needs the binding.
+// checkQName refuses a name whose prefix or local part is not an XML NCName
+// (encoding/xml reads "a:0" or "xmlns:0" without complaint).
+func checkQName(n xml.Name) error {
+	if n.Space != "" && !isNCName(n.Space) {
+		return fmt.Errorf("%w: %q is not an XML name", ErrNotXML, n.Space)
+	}
+	if !isNCName(n.Local) {
+		return fmt.Errorf("%w: %q is not an XML name", ErrNotXML, n.Local)
+	}
+	return nil
+}
+
+// checkDecl applies Namespaces in XML 1.0 §3 to xmlns:prefix="uri": the
+// prefix xmlns is never declared, xml only to its own namespace, and no
+// prefix is bound to the empty namespace name.
+func checkDecl(prefix, uri string) error {
+	switch {
+	case prefix == "xmlns":
+		return fmt.Errorf("%w: the prefix xmlns cannot be declared", ErrNotXML)
+	case prefix == "xml" && uri != "http://www.w3.org/XML/1998/namespace":
+		return fmt.Errorf("%w: the prefix xml is bound to its own namespace only", ErrNotXML)
+	case uri == "":
+		return fmt.Errorf("%w: the prefix %q cannot be bound to an empty namespace name", ErrNotXML, prefix)
+	}
+	return nil
+}
+
+// isNCName: a letter or "_", then letters, digits, ".", "-", "_", the
+// middle dot and combining marks (XML 1.0 Name, without ":").
+func isNCName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case r == '_' || unicode.IsLetter(r):
+		case i > 0 && (r == '.' || r == '-' || r == '\u00B7' || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r)):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func usesPrefix(e *Element, prefix, uri string) bool {
 	if e.Prefix == prefix && e.Space == uri {
 		return true
