@@ -12,6 +12,19 @@ permissions:
 jobs:
   go:
     runs-on: ubuntu-latest
+    # A throwaway MariaDB for the store and admin tests (they create and
+    # drop databases named mmtel_t_*).
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      MMTEL_TEST_DSN: 'root:ci-only@tcp(127.0.0.1:3306)/'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -31,7 +44,7 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - name: Fuzz (short)
         run: |
-          for t in simservs:FuzzCheck simservs:FuzzParseDateTime xcap:FuzzParseRef xcap:FuzzParseSelector xcap:FuzzParse; do
+          for t in simservs:FuzzCheck simservs:FuzzCompile simservs:FuzzParseDateTime xcap:FuzzParseRef xcap:FuzzParseSelector xcap:FuzzParse; do
             go test ./"${t%%:*}" -run '^$' -fuzz "^${t##*:}\$" -fuzztime 20s || exit 1
           done
       - name: The binary reports its version and schema

@@ -44,12 +44,34 @@ It is a Go module and one daemon, `easyims-mmtel`. EasyIMS nodes build the daemo
   - restrict the caller's identity;
   - send it to voicemail;
   - let call waiting apply.
+- `GET /v1/simulate`: a dry run of the same decision, for a call that is not real: `caller`, `called`, `state` (`idle`, `busy`, `no-answer`, `not-reachable`, `unregistered`), and optionally `case=orig` (serve the caller's own services instead), `anonymous=1`, `video=1`, `hi` (a History-Info value) and `at` (an RFC 3339 time, for validity conditions). It answers with the decision exactly as `/v1/decide` would give it, the outcome in that state (an event diversion applied when the state is that event), and the rules that matched (`service/rule-id`). It runs `engine.Decide`, the function calls use, with the same lookup, and writes nothing. Write numbers as the TAS sees them: `+E.164` for a subscriber.
 - `POST /v1/register`: registration state, for the not-registered and not-reachable conditions.
 - `GET /v1/status`: the version, commit and schema the daemon runs (since v0.1.1), the database, documents, Ut bindings and counters. `GET /healthz`, `GET /metrics` (Prometheus).
 - Voicemail:
   - `POST /v1/vm/hook` and `POST /v1/vm/rt/{op}`: the voicemail Asterisk's hooks and realtime lookups;
   - `GET /v1/vm/subscriptions`;
   - message-waiting indication by SIP NOTIFY, or by SMS through the node's SMSC (package `smsmwi`, SMPP).
+
+## The compiled services view
+
+The XML document stays authoritative: phones add rules the GUI form does not know, and those are kept. Next to it the store keeps `services_compiled`, one row per subscriber, written **in the same transaction as every change to the document** (Ut, the GUI and API, dialled feature codes, provisioning, rollback, backup restore; they all go through `store.Put`), and removed with the subscriber. A row holds:
+
+- the standard services as columns, for queries: call forwarding on or off with its target for unconditional, busy, no reply, not reachable and not registered; the no-reply timer; barring (all incoming, all outgoing, anonymous call rejection); caller ID restriction; presentation services; call waiting; Do Not Disturb;
+- `unsupported_json`: the rules with a condition the TAS cannot evaluate;
+- `engine_json`: the rules in the form the engine decides from, so a call does not parse the XML.
+
+The engine uses `engine_json` only while the row's version **and** document hash equal the document's. If the row is missing, stale (the document was changed by code that does not know the table, for example an older daemon after a rollback) or in a format this build does not read, it parses the XML as before and counts the fallback (`easyims_mmtel_decide_source_total{source="xml",reason="missing|stale|unreadable"}`). The decision is the same either way, which the tests check on the fuzz corpora and on generated documents.
+
+At every start the daemon compiles, in the background, the documents that have no current row: idempotent, one transaction per subscriber, in IMSI order, so an interrupted run resumes. Every two minutes it repeats the pass, which repairs rows left stale by a writer that does not know the view. It logs the counts (`compiled services`: documents, compiled, already current, failed, orphans removed). A document that does not parse keeps no row and is listed in the log. `admin.Service.RebuildCompiled` does the same on request (with `force`, every row).
+
+For the fleet, `admin.Service` reads the view without parsing any document, in IMSI order, a page at a time (`after` is the cursor, `Next` the next one):
+
+- `WithCFU`: who has unconditional forwarding on;
+- `ForwardingTo`: who forwards (any kind, active) to a number or URI, written in any usual form;
+- `WithUnsupported`: who has rules the TAS cannot evaluate, with the rules named;
+- `CompiledCounts`: how many documents have a current, a stale or no row.
+
+`admin.Service.Simulate` is the dry run for a GUI, on the stored services.
 
 ## Packages
 
@@ -71,6 +93,9 @@ It is a Go module and one daemon, `easyims-mmtel`. EasyIMS nodes build the daemo
 ```sh
 make build            # bin/easyims-mmtel, CGO off, with the tag and commit
 make check            # vet and race tests
+# The store and admin tests also need a MariaDB; they are skipped without one:
+#   MMTEL_TEST_DSN='user:password@tcp(127.0.0.1:3306)/' make check
+# (the account must be able to create and drop databases named mmtel_t_*)
 make fuzz             # the fuzz targets, 30 s each
 bin/easyims-mmtel -version        # or -v
 # easyims-mmtel v0.1.1 <40-hex commit> schema 1
@@ -84,7 +109,7 @@ The version and commit are set with `-ldflags "-X main.version=<tag> -X main.com
 
 - a change to the configuration or to the tables bumps the minor version (`v0.N+1.0`);
 - a patch tag only fixes behaviour;
-- rolling back within one minor version is always safe.
+- rolling back within one minor version is always safe. A patch may add a table (`services_compiled` came in v0.1.2): the older daemon never reads or writes it, its migration run accepts the newer database, and a document it changes is simply parsed again by the newer one until the compiled row is rebuilt.
 
 EasyIMS requires a version of this module in its `go.mod`. It renders `mmtel.yaml` for that version's schema and builds the daemon from the same tag. EasyManager offers only the tags whose schema matches what the IMS nodes render.
 

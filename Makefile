@@ -17,6 +17,6 @@ check:
 	go test -race ./...
 
 fuzz:
-	@for t in simservs:FuzzCheck simservs:FuzzParseDateTime xcap:FuzzParseRef xcap:FuzzParseSelector xcap:FuzzParse; do \
+	@for t in simservs:FuzzCheck simservs:FuzzCompile simservs:FuzzParseDateTime xcap:FuzzParseRef xcap:FuzzParseSelector xcap:FuzzParse; do \
 		go test ./$${t%%:*} -run '^$$' -fuzz "^$${t##*:}$$" -fuzztime 30s || exit 1; \
 	done
