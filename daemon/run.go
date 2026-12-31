@@ -89,6 +89,46 @@ func Run(ctx context.Context, cfg Config, log *slog.Logger) error {
 	if err := st.Migrate(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	// Bring the compiled view of every document up to date in the
+	// background; until a row is current, decisions parse its document.
+	go func() {
+		st0, t0 := time.Now(), time.Now()
+		log.Info("compiling services", "stage", "start")
+		stats, err := st.CompileAll(ctx, false, func(p store.CompileStats) {
+			if time.Since(t0) > 10*time.Second {
+				t0 = time.Now()
+				log.Info("compiling services", "stage", "progress", "compiled", p.Compiled, "failed", p.Failed, "documents", p.Documents)
+			}
+		})
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error("compiling services stopped (it resumes at the next start)", "err", err, "compiled", stats.Compiled)
+			}
+			return
+		}
+		log.Info("compiled services", "documents", stats.Documents, "compiled", stats.Compiled, "already_current", stats.Current,
+			"failed", stats.Failed, "failed_imsis", stats.FailedIMSIs, "orphans_removed", stats.Orphans, "seconds", time.Since(st0).Seconds())
+		// Writers that do not know the compiled view (an older EasyIMS
+		// API linking an older module) leave stale rows; decisions parse
+		// those documents, and this repairs them.
+		for t := time.NewTicker(2 * time.Minute); ; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			stats, err := st.CompileAll(ctx, false, nil)
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Warn("compiling services", "err", err)
+				}
+				continue
+			}
+			if stats.Compiled > 0 {
+				log.Info("compiled services written by older code", "compiled", stats.Compiled, "failed", stats.Failed)
+			}
+		}
+	}()
 	var dir Directory
 	if cfg.Ut.HSS != "" {
 		dir = HSSDirectory{Base: cfg.Ut.HSS, Key: cfg.Ut.HSSKey}

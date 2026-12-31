@@ -613,6 +613,7 @@ func (l *limiter) allow(a netip.Addr, now time.Time) bool {
 func (s *Server) Control() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/decide", s.serveDecide)
+	mux.HandleFunc("GET /v1/simulate", s.serveSimulate)
 	mux.HandleFunc("POST /v1/register", s.serveRegister)
 	s.registerVoicemail(mux)
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
@@ -738,13 +739,26 @@ func (s *Server) subscriberLookup(ctx context.Context) engine.Lookup {
 		if err != nil {
 			return engine.Subscriber{}, false, err
 		}
-		doc, err := simservs.ParseDocument(rec.Doc)
+		svc, err := s.servicesOf(rec)
 		if err != nil {
-			return engine.Subscriber{}, false, fmt.Errorf("document of %s: %w", rec.IMSI, err)
+			return engine.Subscriber{}, false, err
 		}
 		m, _ := s.mailboxOf(ctx, rec.IMSI)
-		return engine.Subscriber{IMSI: rec.IMSI, MSISDN: rec.MSISDN, Doc: simservs.Read(doc), DND: rec.DND, Mailbox: m}, true, nil
+		return engine.Subscriber{IMSI: rec.IMSI, MSISDN: rec.MSISDN, Doc: svc, DND: rec.DND, Mailbox: m}, true, nil
 	}
+}
+
+// servicesOf is what the engine decides from for a record (Record.Services:
+// the compiled form while current, else the document); the source is
+// counted, with the reason for every fallback to the XML.
+func (s *Server) servicesOf(rec store.Record) (simservs.Services, error) {
+	svc, source, reason, err := rec.Services()
+	if source == "compiled" {
+		s.m.inc("easyims_mmtel_decide_source_total", "source", "compiled")
+	} else {
+		s.m.inc("easyims_mmtel_decide_source_total", "source", "xml", "reason", reason)
+	}
+	return svc, err
 }
 
 func (s *Server) serveDecide(w http.ResponseWriter, r *http.Request) {
@@ -830,6 +844,7 @@ func (s *Server) describeMetrics() {
 		"easyims_mmtel_documents_created_total": "Service documents provisioned by the daemon.",
 		"easyims_mmtel_decisions_total":         "TAS decisions by session case, action and service.",
 		"easyims_mmtel_decide_errors_total":     "TAS decisions that failed (the TAS lets the call continue).",
+		"easyims_mmtel_decide_source_total":     "Where decisions read the services from: the compiled view, or the XML document (with the reason: missing, stale, unreadable).",
 		"easyims_mmtel_decide_seconds_sum":      "Total time spent deciding, seconds.",
 		"easyims_mmtel_decide_seconds_count":    "Number of decisions timed.",
 		"easyims_mmtel_registrations_total":     "Third-party REGISTERs received by kind.",

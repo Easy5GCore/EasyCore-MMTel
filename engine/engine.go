@@ -158,6 +158,11 @@ type Decision struct {
 	// number and PIN.
 	VMBox  string `json:"vm_box,omitempty"`
 	VMMode string `json:"vm_mode,omitempty"`
+
+	// Matched names the rules that decided this, "service/rule-id" (an
+	// event diversion is prefixed with its event: "busy:..."). It is not
+	// sent to the TAS; the dry run reports it.
+	Matched []string `json:"-"`
 }
 
 // Lookup finds a subscriber by an identity (IMPU, MSISDN or IMSI form).
@@ -251,6 +256,7 @@ func decideOrig(cfg Config, req Request, sub Subscriber, d Decision, once string
 		class := classify(cfg, called)
 		in := evalIn{Called: called, Class: class, Video: req.Video}
 		if r, ok := firstBarring(cfg, s.OCB.Rules, in, false); ok && r.Allow != nil && !*r.Allow {
+			d.Matched = append(d.Matched, simservs.OCB+"/"+r.ID)
 			d.Action, d.Code, d.Reason, d.Service = "reject", 603, "Decline", "OCB"
 			d.Privacy = ""
 			return d
@@ -275,6 +281,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 
 	if !cfg.DisableICB && s.ICB.Present && s.ICB.Active {
 		if r, ok := firstBarring(cfg, s.ICB.Rules, in, true); ok && r.Allow != nil && !*r.Allow {
+			d.Matched = append(d.Matched, simservs.ICB+"/"+r.ID)
 			d.Action, d.Service = "reject", "ICB"
 			if r.Cond.Anonymous {
 				d.Code, d.Reason, d.Service = 433, "Anonymity Disallowed", "ACR"
@@ -350,6 +357,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 				cause, svc = 503, "CFNRc"
 			}
 			d.Action, d.Service = "divert", svc
+			d.Matched = append(d.Matched, simservs.CDIV+"/"+r.ID)
 			d.Target = target
 			d.History = historyWith(hist, served, target, cause)
 			if cfg.DiversionHeader {
@@ -364,7 +372,7 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 	if unreg {
 		return voicemailDivert(cfg, sub, d, hist, served)
 	}
-	event := func(pick func(simservs.Conditions) bool, cause int) (string, string, string, bool) {
+	event := func(name string, pick func(simservs.Conditions) bool, cause int) (string, string, string, bool) {
 		r, ok := firstForward(cfg, s.CDIV.Rules, in, func(c simservs.Conditions) bool {
 			return pick(c) && !c.NotRegistered
 		})
@@ -379,15 +387,16 @@ func decideTerm(cfg Config, req Request, sub Subscriber, d Decision) Decision {
 		if cfg.DiversionHeader {
 			div = diversionHeader(served, cause, diversions(hist)+1)
 		}
+		d.Matched = append(d.Matched, name+":"+simservs.CDIV+"/"+r.ID)
 		return t, historyWith(hist, served, t, cause), div, r.NotifyCaller
 	}
 	var notify bool
 	var n bool
-	d.Busy, d.BusyHI, d.BusyDiv, n = event(func(c simservs.Conditions) bool { return c.Busy }, 486)
+	d.Busy, d.BusyHI, d.BusyDiv, n = event("busy", func(c simservs.Conditions) bool { return c.Busy }, 486)
 	notify = notify || n
-	d.NoAnswer, d.NoAnswerHI, d.NoAnswerDiv, n = event(func(c simservs.Conditions) bool { return c.NoAnswer }, 408)
+	d.NoAnswer, d.NoAnswerHI, d.NoAnswerDiv, n = event("no-answer", func(c simservs.Conditions) bool { return c.NoAnswer }, 408)
 	notify = notify || n
-	d.Unreach, d.UnreachHI, d.UnreachDiv, n = event(func(c simservs.Conditions) bool { return c.NotReachable }, 503)
+	d.Unreach, d.UnreachHI, d.UnreachDiv, n = event("not-reachable", func(c simservs.Conditions) bool { return c.NotReachable }, 503)
 	notify = notify || n
 	if d.NoAnswer != "" {
 		d.Timer = s.CDIV.NoReplyTimer
