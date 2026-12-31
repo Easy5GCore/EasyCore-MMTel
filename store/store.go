@@ -65,6 +65,14 @@ type Record struct {
 	LastUtAt  *time.Time
 	LastUtIP  string
 	LastUtUA  string
+	// Engine is the compiled engine form of the document, set by Get and
+	// Find only while the compiled row is current (its version and etag
+	// equal the document's). Nil otherwise: parse Doc.
+	Engine []byte
+	// CompiledVersion is the document version the compiled row was made
+	// from (0: no row). With Engine nil it tells a missing row from a
+	// stale one.
+	CompiledVersion int
 }
 
 // HA1 is the Digest HA1 for Ut ("" when none is set).
@@ -150,13 +158,30 @@ func ETag(doc []byte) string {
 
 const cols = `imsi, msisdn, doc, etag, version, dnd, COALESCE(ut_ha1,''), COALESCE(ut_realm,''), updated_at, updated_by, last_ut_at, COALESCE(last_ut_ip,''), COALESCE(last_ut_agent,'')`
 
-func scan(row interface{ Scan(...any) error }) (Record, error) {
+// getCols adds the compiled engine form (only while current) and the
+// version of the compiled row, in the same round trip.
+const getCols = cols + `, (SELECT c.engine_json FROM services_compiled c WHERE c.imsi = services.imsi AND c.version = services.version AND c.etag = services.etag),
+	(SELECT c.version FROM services_compiled c WHERE c.imsi = services.imsi)`
+
+func scan(row interface{ Scan(...any) error }) (Record, error) { return scanRec(row, false) }
+
+func scanRec(row interface{ Scan(...any) error }, withEngine bool) (Record, error) {
 	var r Record
 	var doc string
 	var last sql.NullTime
-	if err := row.Scan(&r.IMSI, &r.MSISDN, &doc, &r.ETag, &r.Version, &r.DND, &r.ha1, &r.UtRealm, &r.UpdatedAt, &r.UpdatedBy, &last, &r.LastUtIP, &r.LastUtUA); err != nil {
+	dest := []any{&r.IMSI, &r.MSISDN, &doc, &r.ETag, &r.Version, &r.DND, &r.ha1, &r.UtRealm, &r.UpdatedAt, &r.UpdatedBy, &last, &r.LastUtIP, &r.LastUtUA}
+	var eng sql.NullString
+	var cv sql.NullInt64
+	if withEngine {
+		dest = append(dest, &eng, &cv)
+	}
+	if err := row.Scan(dest...); err != nil {
 		return r, err
 	}
+	if eng.Valid {
+		r.Engine = []byte(eng.String)
+	}
+	r.CompiledVersion = int(cv.Int64)
 	r.Doc = []byte(doc)
 	r.HasUtPass = r.ha1 != ""
 	if last.Valid {
@@ -168,7 +193,7 @@ func scan(row interface{ Scan(...any) error }) (Record, error) {
 
 // Get loads a record by IMSI.
 func (s *Store) Get(ctx context.Context, imsi string) (Record, error) {
-	r, err := scan(s.db.QueryRowContext(ctx, `SELECT `+cols+` FROM services WHERE imsi = ?`, imsi))
+	r, err := scanRec(s.db.QueryRowContext(ctx, `SELECT `+getCols+` FROM services WHERE imsi = ?`, imsi), true)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -210,7 +235,7 @@ func (s *Store) Find(ctx context.Context, identity string) (Record, error) {
 			return r, err
 		}
 	}
-	r, err := scan(s.db.QueryRowContext(ctx, `SELECT `+cols+` FROM services WHERE msisdn = ? ORDER BY imsi LIMIT 1`, k))
+	r, err := scanRec(s.db.QueryRowContext(ctx, `SELECT `+getCols+` FROM services WHERE msisdn = ? ORDER BY imsi LIMIT 1`, k), true)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -264,6 +289,12 @@ func (s *Store) Put(ctx context.Context, c Change) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
+	// The compiled view in the same transaction. A document that cannot be
+	// compiled still saves (readers parse it); anything else rolls back.
+	var ce errCompile
+	if err := compileRow(ctx, tx, c.IMSI); err != nil && !errors.As(err, &ce) {
+		return Record{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO services_history (imsi, version, doc, dnd, source, actor, summary) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		c.IMSI, version, string(c.Doc), c.DND, c.Source, trunc(c.Actor, 64), trunc(c.Summary, 512)); err != nil {
 		return Record{}, err
@@ -295,6 +326,9 @@ func trunc(s string, n int) string {
 // SetMSISDN keeps the lookup number in step with the HSS.
 func (s *Store) SetMSISDN(ctx context.Context, imsi, msisdn string) error {
 	if _, err := s.db.ExecContext(ctx, `UPDATE services SET msisdn = ? WHERE imsi = ?`, msisdn, imsi); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE services_compiled SET msisdn = ? WHERE imsi = ?`, msisdn, imsi); err != nil {
 		return err
 	}
 	// The mailbox follows the number (ADR-0033); its messages are moved by
@@ -329,6 +363,9 @@ func (s *Store) TouchUt(ctx context.Context, imsi, ip, agent string) error {
 
 // Delete removes a subscriber's data and history.
 func (s *Store) Delete(ctx context.Context, imsi string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM services_compiled WHERE imsi = ?`, imsi); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM services_history WHERE imsi = ?`, imsi); err != nil {
 		return err
 	}

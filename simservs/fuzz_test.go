@@ -1,6 +1,9 @@
 package simservs
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // FuzzCheck feeds documents through the parser, the reader and the checks
 // a Ut write goes through. Seeds are in testdata/fuzz.
@@ -46,4 +49,38 @@ func FuzzParseDateTime(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) { _, _ = ParseDateTime(s, nil) })
+}
+
+// FuzzCompile: whatever parses compiles, and the stored engine form reads
+// back as exactly what Read returns (so deciding from either is the same).
+func FuzzCompile(f *testing.F) {
+	head := `<simservs xmlns="` + NS + `" xmlns:cp="` + NSCP + `" xmlns:ocp="` + NSOCP + `">`
+	for _, body := range []string{``, cdivSeed(`<busy/>`), cdivSeed(`<cp:identity><cp:many domain="example.com"/></cp:identity>`),
+		cdivSeed(`<cp:sphere value="work"/>`), `<communication-waiting active="false"/>`} {
+		f.Add([]byte(head + body + `</simservs>`))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		doc, err := ParseDocument(data)
+		if err != nil {
+			return
+		}
+		c, err := Compile(data)
+		if err != nil {
+			t.Fatalf("a document that parses did not compile: %v", err)
+		}
+		b, err := c.EngineJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ParseEngine(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := Read(doc); !reflect.DeepEqual(want, got) {
+			t.Fatalf("engine form differs\nread:     %+v\ncompiled: %+v", want, got)
+		}
+		if _, err := c.UnsupportedJSON(); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
