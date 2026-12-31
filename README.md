@@ -107,7 +107,7 @@ The version and commit are set with `-ldflags "-X main.version=<tag> -X main.com
 
 `daemon.Schema` is the version of `mmtel.yaml` and of the store's tables that a build reads. All tags `v0.N.x` read schema N:
 
-- a change to the configuration or to the tables bumps the minor version (`v0.N+1.0`);
+- a change to the configuration, or a table change an older build of the same schema cannot live with, bumps the minor version (`v0.N+1.0`);
 - a patch tag only fixes behaviour;
 - rolling back within one minor version is always safe. A patch may add a table (`services_compiled` came in v0.1.2): the older daemon never reads or writes it, its migration run accepts the newer database, and a document it changes is simply parsed again by the newer one until the compiled row is rebuilt.
 
